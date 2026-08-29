@@ -1,0 +1,7 @@
+# Optional — AR camera text translator
+-r requirements.txt
+opencv-python
+pytesseract
+Pillow
+imageio-ffmpeg
+tkinterweb

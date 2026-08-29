@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LinguaSync Web</title>
+  <style>
+    :root {
+      --bg: #0f0f1a;
+      --card: #1a1a2e;
+      --accent: #e94560;
+      --text: #eaeaea;
+      --muted: #888;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+    h1 { color: var(--accent); font-size: 1.8rem; }
+    .subtitle { color: var(--muted); margin-top: 6px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      max-width: 900px;
+      margin: 0 auto 20px;
+    }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    select, textarea, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #12121f;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    textarea { min-height: 120px; resize: vertical; margin-top: 8px; }
+    button {
+      background: var(--accent);
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      margin-top: 12px;
+    }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #2d2d44; }
+    .row { display: flex; gap: 10px; }
+    .row button { flex: 1; }
+    .meta {
+      max-width: 900px;
+      margin: 0 auto;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .status { color: #4ade80; }
+    #emotion { margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>LinguaSync Web</h1>
+    <p class="subtitle">Real-time translation — browser + WebSocket</p>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <label>Input language</label>
+      <select id="sourceLang">
+        <option value="auto">Auto detect</option>
+        <option value="en">English</option>
+        <option value="hi">Hindi</option>
+        <option value="es">Spanish</option>
+        <option value="fr">French</option>
+        <option value="de">German</option>
+        <option value="ja">Japanese</option>
+        <option value="zh-CN">Chinese</option>
+      </select>
+      <label style="margin-top:12px">Your text / speech</label>
+      <textarea id="inputText" placeholder="Type or use mic…"></textarea>
+      <div class="row">
+        <button type="button" id="micBtn" class="secondary">🎙️ Mic</button>
+        <button type="button" id="translateBtn">Translate</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <label>Output language</label>
+      <select id="targetLang">
+        <option value="en">English</option>
+        <option value="hi">Hindi</option>
+        <option value="es">Spanish</option>
+        <option value="fr">French</option>
+        <option value="de">German</option>
+        <option value="ja">Japanese</option>
+        <option value="zh-CN">Chinese</option>
+      </select>
+      <label style="margin-top:12px">Translation</label>
+      <textarea id="outputText" readonly placeholder="Translation appears here…"></textarea>
+      <p id="emotion"></p>
+      <button type="button" id="speakBtn" class="secondary">🔊 Speak</button>
+    </div>
+  </div>
+
+  <p class="meta">Mode: <span id="mode" class="status">connecting…</span> · WebSocket <span id="wsStatus">…</span></p>
+
+  <script>
+    const inputText = document.getElementById("inputText");
+    const outputText = document.getElementById("outputText");
+    const emotionEl = document.getElementById("emotion");
+    const modeEl = document.getElementById("mode");
+    const wsStatus = document.getElementById("wsStatus");
+
+    let ws;
+    function connect() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/ws`);
+      ws.onopen = () => { wsStatus.textContent = "connected"; ws.send(JSON.stringify({ type: "ping" })); };
+      ws.onclose = () => { wsStatus.textContent = "disconnected"; setTimeout(connect, 2000); };
+      ws.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        if (data.type === "result") {
+          outputText.value = data.translated;
+          emotionEl.textContent = `Emotion: ${data.emotion}${data.from_memory ? " (cached)" : ""}`;
+          modeEl.textContent = data.mode;
+        }
+      };
+    }
+    connect();
+
+    async function translate() {
+      const text = inputText.value.trim();
+      if (!text) return;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          type: "translate",
+          text,
+          source_lang: document.getElementById("sourceLang").value,
+          target_lang: document.getElementById("targetLang").value,
+        }));
+        return;
+      }
+      const res = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text,
+          source_lang: document.getElementById("sourceLang").value,
+          target_lang: document.getElementById("targetLang").value,
+        }),
+      });
+      const data = await res.json();
+      outputText.value = data.translated;
+      emotionEl.textContent = `Emotion: ${data.emotion}`;
+      modeEl.textContent = data.mode;
+    }
+
+    document.getElementById("translateBtn").onclick = translate;
+
+    document.getElementById("speakBtn").onclick = () => {
+      const u = new SpeechSynthesisUtterance(outputText.value);
+      u.lang = document.getElementById("targetLang").value;
+      speechSynthesis.speak(u);
+    };
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      document.getElementById("micBtn").onclick = () => {
+        const rec = new SpeechRecognition();
+        rec.lang = document.getElementById("sourceLang").value === "auto" ? "en-US" : document.getElementById("sourceLang").value;
+        rec.onresult = (e) => {
+          inputText.value = e.results[0][0].transcript;
+          translate();
+        };
+        rec.start();
+      };
+    } else {
+      document.getElementById("micBtn").textContent = "Mic N/A";
+    }
+
+    fetch("/api/settings").then(r => r.json()).then(s => { modeEl.textContent = s.mode || "online"; });
+  </script>
+</body>
+</html>

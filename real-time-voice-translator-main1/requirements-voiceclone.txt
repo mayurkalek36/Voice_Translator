@@ -1,0 +1,4 @@
+-r requirements-offline.txt
+TTS>=0.22.0
+torch
+torchaudio

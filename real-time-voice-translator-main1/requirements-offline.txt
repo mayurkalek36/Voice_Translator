@@ -1,0 +1,5 @@
+# Optional — offline AI translation stack
+-r requirements.txt
+openai-whisper
+argostranslate
+pyttsx3
